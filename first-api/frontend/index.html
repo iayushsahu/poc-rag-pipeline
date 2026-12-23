@@ -1,233 +1,441 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>First RAG — Document Intelligence &amp; Q&amp;A</title>
-  <meta name="description" content="Upload documents, index them with Hugging Face embeddings in PostgreSQL pgvector, and ask grounded questions powered by Groq." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/static/styles.css" />
-</head>
-<body>
-  <div class="app-shell" id="app-shell">
-    <!-- Mobile backdrop -->
-    <div class="sidebar-backdrop" id="sidebar-backdrop" aria-hidden="true"></div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>First RAG — Document Intelligence &amp; Q&amp;A</title>
+    <meta
+      name="description"
+      content="Upload documents, index them with Hugging Face embeddings in PostgreSQL pgvector, and ask grounded questions powered by Groq."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Schibsted+Grotesk:wght@400;500;600&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell" id="app-shell">
+      <!-- Mobile backdrop -->
+      <div
+        class="sidebar-backdrop"
+        id="sidebar-backdrop"
+        aria-hidden="true"
+      ></div>
 
-    <!-- Left Sidebar: Knowledge Base -->
-    <aside class="sidebar" id="sidebar" aria-label="Knowledge Base and Settings">
-      <div class="sidebar-header">
-        <a href="/" class="brand" id="brand-link">
-          <span class="brand-mark" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
-              <path d="M8 7h8" />
-              <path d="M8 11h5" />
+      <!-- Left Sidebar: Knowledge Base -->
+      <aside
+        class="sidebar"
+        id="sidebar"
+        aria-label="Knowledge Base and Settings"
+      >
+        <div class="sidebar-header">
+          <a href="/" class="brand" id="brand-link">
+            <span class="brand-mark" aria-hidden="true">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path
+                  d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"
+                />
+                <path d="M8 7h8" />
+                <path d="M8 11h5" />
+              </svg>
+            </span>
+            <span class="brand-name">First RAG</span>
+          </a>
+          <button
+            class="icon-btn mobile-only"
+            id="close-sidebar-btn"
+            type="button"
+            aria-label="Close sidebar"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M18 6 6 18" />
+              <path d="m6 6 12 12" />
             </svg>
-          </span>
-          <span class="brand-name">First RAG</span>
-        </a>
-        <button class="icon-btn mobile-only" id="close-sidebar-btn" type="button" aria-label="Close sidebar">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 6 6 18" /><path d="m6 6 12 12" />
-          </svg>
-        </button>
-      </div>
-
-      <!-- Upload Zone -->
-      <section class="sidebar-section" aria-labelledby="upload-heading">
-        <div class="section-label-row">
-          <h2 class="section-label" id="upload-heading">Add Documents</h2>
-          <span class="mono-meta" id="chunk-badge">0 chunks</span>
+          </button>
         </div>
 
-        <label class="dropzone" id="dropzone" for="file-input" tabindex="0">
-          <input
-            type="file"
-            id="file-input"
-            class="sr-only"
-            multiple
-            accept=".txt,.md,.pdf,.json,.csv"
-          />
-          <div class="dropzone-icon" id="dropzone-icon" aria-hidden="true">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-              <polyline points="17 8 12 3 7 8" />
-              <line x1="12" y1="3" x2="12" y2="15" />
-            </svg>
+        <!-- Upload Zone -->
+        <section class="sidebar-section" aria-labelledby="upload-heading">
+          <div class="section-label-row">
+            <h2 class="section-label" id="upload-heading">Add Documents</h2>
+            <span class="mono-meta" id="chunk-badge">0 chunks</span>
           </div>
-          <div class="dropzone-copy">
-            <strong id="dropzone-title">Drop files or click to browse</strong>
-            <span id="dropzone-subtitle">PDF, MD, TXT, JSON, CSV &middot; max 25 MB</span>
-          </div>
-          <div class="dropzone-progress" id="dropzone-progress" hidden>
-            <span class="spinner" aria-hidden="true"></span>
-            <span id="dropzone-progress-text">Uploading &amp; indexing&hellip;</span>
-          </div>
-        </label>
-      </section>
 
-      <!-- Document Library -->
-      <section class="sidebar-section library-section" aria-labelledby="library-heading">
-        <div class="section-label-row">
-          <h2 class="section-label" id="library-heading">Knowledge Base</h2>
-          <div class="section-actions">
-            <button class="text-btn" id="reindex-btn" type="button" title="Re-index all files in data/documents">Re-index</button>
-          </div>
-        </div>
-        <ul class="document-list" id="document-list" role="list">
-          <li class="doc-empty">Loading documents&hellip;</li>
-        </ul>
-      </section>
-
-      <!-- Retrieval Settings -->
-      <details class="sidebar-settings" id="settings-panel">
-        <summary class="settings-summary">
-          <span class="section-label">Retrieval Settings</span>
-          <svg class="chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m6 9 6 6 6-6" />
-          </svg>
-        </summary>
-        <div class="settings-body">
-          <div class="control-group">
-            <div class="control-header">
-              <label for="top-k-input">Top-K chunks</label>
-              <output class="mono-value" id="top-k-value" for="top-k-input">4</output>
+          <label class="dropzone" id="dropzone" for="file-input" tabindex="0">
+            <input
+              type="file"
+              id="file-input"
+              class="sr-only"
+              multiple
+              accept=".txt,.md,.pdf,.json,.csv"
+            />
+            <div class="dropzone-icon" id="dropzone-icon" aria-hidden="true">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
             </div>
-            <input type="range" id="top-k-input" min="1" max="10" step="1" value="4" />
-          </div>
-
-          <div class="control-group">
-            <div class="control-header">
-              <label for="threshold-input">Min relevance</label>
-              <output class="mono-value" id="threshold-value" for="threshold-input">0.25</output>
+            <div class="dropzone-copy">
+              <strong id="dropzone-title">Drop files or click to browse</strong>
+              <span id="dropzone-subtitle"
+                >PDF, MD, TXT, JSON, CSV &middot; max 25 MB</span
+              >
             </div>
-            <input type="range" id="threshold-input" min="0" max="0.9" step="0.05" value="0.25" />
-          </div>
-
-          <label class="toggle-row" for="stream-toggle">
-            <span>Stream responses (SSE)</span>
-            <input type="checkbox" id="stream-toggle" checked />
-            <span class="toggle-track" aria-hidden="true"></span>
+            <div class="dropzone-progress" id="dropzone-progress" hidden>
+              <span class="spinner" aria-hidden="true"></span>
+              <span id="dropzone-progress-text"
+                >Uploading &amp; indexing&hellip;</span
+              >
+            </div>
           </label>
+        </section>
 
-          <button class="danger-link" id="reset-index-btn" type="button">
-            Clear vector index
-          </button>
-        </div>
-      </details>
+        <!-- Document Library -->
+        <section
+          class="sidebar-section library-section"
+          aria-labelledby="library-heading"
+        >
+          <div class="section-label-row">
+            <h2 class="section-label" id="library-heading">Knowledge Base</h2>
+            <div class="section-actions">
+              <button
+                class="text-btn"
+                id="reindex-btn"
+                type="button"
+                title="Re-index all files in data/documents"
+              >
+                Re-index
+              </button>
+            </div>
+          </div>
+          <ul class="document-list" id="document-list" role="list">
+            <li class="doc-empty">Loading documents&hellip;</li>
+          </ul>
+        </section>
 
-      <!-- System Footer -->
-      <footer class="sidebar-footer">
-        <div class="status-row">
-          <span class="status-dot" id="status-dot" aria-hidden="true"></span>
-          <span class="status-text" id="status-text">Connecting&hellip;</span>
-          <a href="/docs" target="_blank" rel="noopener" class="api-docs-link" id="api-docs-link">API Docs &#8599;</a>
-        </div>
-        <div class="model-meta" id="model-meta">Groq &middot; Hugging Face</div>
-      </footer>
-    </aside>
-
-    <!-- Right Main Workspace -->
-    <main class="workspace" id="workspace">
-      <header class="topbar">
-        <div class="topbar-left">
-          <button class="icon-btn mobile-only" id="open-sidebar-btn" type="button" aria-label="Open knowledge base">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="3" y1="6" x2="21" y2="6" />
-              <line x1="3" y1="12" x2="21" y2="12" />
-              <line x1="3" y1="18" x2="21" y2="18" />
+        <!-- Retrieval Settings -->
+        <details class="sidebar-settings" id="settings-panel">
+          <summary class="settings-summary">
+            <span class="section-label">Retrieval Settings</span>
+            <svg
+              class="chevron"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
             </svg>
+          </summary>
+          <div class="settings-body">
+            <div class="control-group">
+              <div class="control-header">
+                <label for="top-k-input">Top-K chunks</label>
+                <output class="mono-value" id="top-k-value" for="top-k-input"
+                  >4</output
+                >
+              </div>
+              <input
+                type="range"
+                id="top-k-input"
+                min="1"
+                max="10"
+                step="1"
+                value="4"
+              />
+            </div>
+
+            <div class="control-group">
+              <div class="control-header">
+                <label for="threshold-input">Min relevance</label>
+                <output
+                  class="mono-value"
+                  id="threshold-value"
+                  for="threshold-input"
+                  >0.25</output
+                >
+              </div>
+              <input
+                type="range"
+                id="threshold-input"
+                min="0"
+                max="0.9"
+                step="0.05"
+                value="0.25"
+              />
+            </div>
+
+            <label class="toggle-row" for="stream-toggle">
+              <span>Stream responses (SSE)</span>
+              <input type="checkbox" id="stream-toggle" checked />
+              <span class="toggle-track" aria-hidden="true"></span>
+            </label>
+
+            <button class="danger-link" id="reset-index-btn" type="button">
+              Clear vector index
+            </button>
+          </div>
+        </details>
+
+        <!-- System Footer -->
+        <footer class="sidebar-footer">
+          <div class="status-row">
+            <span class="status-dot" id="status-dot" aria-hidden="true"></span>
+            <span class="status-text" id="status-text">Connecting&hellip;</span>
+            <a
+              href="/docs"
+              target="_blank"
+              rel="noopener"
+              class="api-docs-link"
+              id="api-docs-link"
+              >API Docs &#8599;</a
+            >
+          </div>
+          <div class="model-meta" id="model-meta">
+            Groq &middot; Hugging Face
+          </div>
+        </footer>
+      </aside>
+
+      <!-- Right Main Workspace -->
+      <main class="workspace" id="workspace">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button
+              class="icon-btn mobile-only"
+              id="open-sidebar-btn"
+              type="button"
+              aria-label="Open knowledge base"
+            >
+              <svg
+                width="19"
+                height="19"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <line x1="3" y1="6" x2="21" y2="6" />
+                <line x1="3" y1="12" x2="21" y2="12" />
+                <line x1="3" y1="18" x2="21" y2="18" />
+              </svg>
+            </button>
+            <span class="topbar-title">Document Research</span>
+          </div>
+          <div class="topbar-right">
+            <button class="ghost-btn" id="new-chat-btn" type="button">
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14" />
+                <path d="M5 12h14" />
+              </svg>
+              <span>New chat</span>
+            </button>
+          </div>
+        </header>
+
+        <!-- Missing Groq key banner (hidden when configured) -->
+        <div class="notice-banner" id="groq-warning" role="status" hidden>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="10" />
+            <line x1="12" y1="8" x2="12" y2="12" />
+            <line x1="12" y1="16" x2="12.01" y2="16" />
+          </svg>
+          <span>
+            <strong>GROQ_API_KEY</strong> is not set in
+            <code>first-api/.env</code>. You can upload documents and use
+            <strong>Search Only</strong> right now; add your key to enable Groq
+            answers.
+          </span>
+        </div>
+
+        <!-- Conversation Area -->
+        <section
+          class="chat-viewport"
+          id="chat-viewport"
+          aria-label="Conversation"
+        >
+          <div class="chat-inner" id="chat-inner">
+            <div class="empty-state" id="empty-state">
+              <h1>Ask your documents anything.</h1>
+              <p class="empty-lead">
+                Every answer is grounded in passages retrieved from your indexed
+                files, with inline source citations you can inspect immediately.
+              </p>
+              <div class="starter-grid" id="starter-grid">
+                <button
+                  class="starter-chip"
+                  type="button"
+                  data-prompt="What are the core stages of a RAG pipeline?"
+                >
+                  What are the core stages of a RAG pipeline?
+                </button>
+                <button
+                  class="starter-chip"
+                  type="button"
+                  data-prompt="Why pair Groq API with Hugging Face embeddings?"
+                >
+                  Why pair Groq API with Hugging Face embeddings?
+                </button>
+                <button
+                  class="starter-chip"
+                  type="button"
+                  data-prompt="How does this pipeline reduce hallucinations?"
+                >
+                  How does this pipeline reduce hallucinations?
+                </button>
+              </div>
+            </div>
+
+            <div class="messages" id="messages"></div>
+          </div>
+        </section>
+
+        <!-- Bottom Composer -->
+        <footer class="composer-shell">
+          <button class="jump-btn" id="jump-btn" type="button" hidden>
+            Jump to latest
           </button>
-          <span class="topbar-title">Document Research</span>
-        </div>
-        <div class="topbar-right">
-          <button class="ghost-btn" id="new-chat-btn" type="button">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 5v14" /><path d="M5 12h14" />
-            </svg>
-            <span>New chat</span>
-          </button>
-        </div>
-      </header>
-
-      <!-- Missing Groq key banner (hidden when configured) -->
-      <div class="notice-banner" id="groq-warning" role="status" hidden>
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="10" /><line x1="12" y1="8" x2="12" y2="12" /><line x1="12" y1="16" x2="12.01" y2="16" />
-        </svg>
-        <span>
-          <strong>GROQ_API_KEY</strong> is not set in <code>first-api/.env</code>. You can upload documents and use <strong>Search Only</strong> right now; add your key to enable Groq answers.
-        </span>
-      </div>
-
-      <!-- Conversation Area -->
-      <section class="chat-viewport" id="chat-viewport" aria-label="Conversation" aria-live="polite">
-        <div class="chat-inner" id="chat-inner">
-          <div class="empty-state" id="empty-state">
-            <h1>Ask your documents anything.</h1>
-            <p class="empty-lead">
-              Every answer is grounded in passages retrieved from your indexed files, with inline source citations you can inspect immediately.
-            </p>
-            <div class="starter-grid" id="starter-grid">
-              <button class="starter-chip" type="button" data-prompt="What are the core stages of a RAG pipeline?">
-                What are the core stages of a RAG pipeline?
-              </button>
-              <button class="starter-chip" type="button" data-prompt="Why pair Groq API with Hugging Face embeddings?">
-                Why pair Groq API with Hugging Face embeddings?
-              </button>
-              <button class="starter-chip" type="button" data-prompt="How does this pipeline reduce hallucinations?">
-                How does this pipeline reduce hallucinations?
-              </button>
+          <form class="composer-form" id="composer-form">
+            <div class="composer-top">
+              <textarea
+                id="question-input"
+                rows="1"
+                placeholder="Ask a question about your uploaded documents&hellip;"
+                aria-label="Question input"
+              ></textarea>
             </div>
-          </div>
+            <div class="composer-bottom">
+              <div class="mode-switch" role="group" aria-label="Query mode">
+                <button
+                  class="mode-pill active"
+                  type="button"
+                  data-mode="rag"
+                  id="mode-rag-btn"
+                  aria-pressed="true"
+                >
+                  Ask (RAG)
+                </button>
+                <button
+                  class="mode-pill"
+                  type="button"
+                  data-mode="retrieve"
+                  id="mode-retrieve-btn"
+                  aria-pressed="false"
+                >
+                  Search only
+                </button>
+              </div>
 
-          <div class="messages" id="messages"></div>
-        </div>
-      </section>
-
-      <!-- Bottom Composer -->
-      <footer class="composer-shell">
-        <form class="composer-form" id="composer-form">
-          <div class="composer-top">
-            <textarea
-              id="question-input"
-              rows="1"
-              placeholder="Ask a question about your uploaded documents&hellip;"
-              aria-label="Question input"
-            ></textarea>
-          </div>
-          <div class="composer-bottom">
-            <div class="mode-switch" role="group" aria-label="Query mode">
-              <button class="mode-pill active" type="button" data-mode="rag" id="mode-rag-btn" aria-pressed="true">
-                Ask (RAG)
-              </button>
-              <button class="mode-pill" type="button" data-mode="retrieve" id="mode-retrieve-btn" aria-pressed="false">
-                Search only
-              </button>
+              <div class="composer-actions">
+                <span class="composer-hint" id="composer-hint"
+                  >Enter to send, Shift+Enter for a new line</span
+                >
+                <button
+                  class="send-btn"
+                  id="send-btn"
+                  type="submit"
+                  aria-label="Send question"
+                >
+                  <svg
+                    id="send-icon"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m5 12 7-7 7 7" />
+                    <path d="M12 19V5" />
+                  </svg>
+                  <svg
+                    id="stop-icon"
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                    aria-hidden="true"
+                    hidden
+                  >
+                    <rect x="6" y="6" width="12" height="12" rx="2" />
+                  </svg>
+                </button>
+              </div>
             </div>
+          </form>
+        </footer>
+      </main>
+    </div>
 
-            <div class="composer-actions">
-              <span class="composer-hint" id="composer-hint">Enter to send &middot; Shift+Enter newline</span>
-              <button class="send-btn" id="send-btn" type="submit" aria-label="Send question">
-                <svg id="send-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="m5 12 7-7 7 7" /><path d="M12 19V5" />
-                </svg>
-                <svg id="stop-icon" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" hidden>
-                  <rect x="6" y="6" width="12" height="12" rx="2" />
-                </svg>
-              </button>
-            </div>
-          </div>
-        </form>
-      </footer>
-    </main>
-  </div>
+    <!-- Toast notifications -->
+    <div
+      class="toast-container"
+      id="toast-container"
+      aria-live="assertive"
+      aria-atomic="true"
+    ></div>
 
-  <!-- Toast notifications -->
-  <div class="toast-container" id="toast-container" aria-live="assertive" aria-atomic="true"></div>
-
-  <script src="/static/app.js" defer></script>
-</body>
+    <script src="/static/app.js" defer></script>
+  </body>
 </html>
