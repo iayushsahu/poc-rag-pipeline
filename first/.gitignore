@@ -19,10 +19,9 @@ build/
 venv/
 env/
 
-# Local vector database & caches
-data/vector_store/
-*.sqlite3
+# Local caches & database volumes
 .cache/
+pgdata/
 
 # IDE & OS
 .vscode/

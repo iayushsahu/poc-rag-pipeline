@@ -210,7 +210,7 @@ def build_parser() -> argparse.ArgumentParser:
     status_parser = subparsers.add_parser("status", help="Display configuration and index count.")
     status_parser.set_defaults(func=cmd_status)
 
-    reset_parser = subparsers.add_parser("reset", help="Delete all indexed vectors from ChromaDB.")
+    reset_parser = subparsers.add_parser("reset", help="Delete all indexed vectors from pgvector.")
     reset_parser.set_defaults(func=cmd_reset)
 
     return parser

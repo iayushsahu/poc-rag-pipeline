@@ -14,7 +14,7 @@ from src.logger import get_logger
 from src.prompts import build_rag_messages
 from src.retriever import Retriever
 from src.schemas import IngestionSummary, RAGResponse, RetrievalResult
-from src.vector_store import ChromaVectorStore, VectorStore
+from src.vector_store import PgVectorStore, VectorStore
 
 logger = get_logger(__name__)
 
@@ -59,9 +59,11 @@ class RAGPipeline:
             chunk_overlap=cfg.chunk_overlap,
         )
         embeddings = create_embedding_provider(cfg)
-        vector_store = ChromaVectorStore(
-            persist_dir=cfg.vector_store_dir,
+        vector_store = PgVectorStore(
+            database_url=cfg.database_url,
+            table_name=cfg.pgvector_table,
             collection_name=cfg.collection_name,
+            embedding_dim=cfg.embedding_dim,
         )
         retriever = Retriever(
             embeddings=embeddings,
@@ -232,8 +234,9 @@ class RAGPipeline:
             "groq_model": self.settings.groq_model,
             "embedding_backend": self.settings.embedding_backend,
             "embedding_model": self.settings.embedding_model,
+            "vector_store": "pgvector",
+            "pgvector_table": self.settings.pgvector_table,
             "documents_dir": str(self.settings.documents_dir),
-            "vector_store_dir": str(self.settings.vector_store_dir),
             "collection_name": self.settings.collection_name,
             "indexed_chunks": self.vector_store.count(),
             "chunk_size": self.settings.chunk_size,

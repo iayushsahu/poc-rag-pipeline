@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class Settings(BaseSettings):
@@ -51,9 +53,20 @@ class Settings(BaseSettings):
     chunk_size: int = Field(default=800, gt=0)
     chunk_overlap: int = Field(default=150, ge=0)
 
-    # Vector store settings
-    vector_store_dir: Path = Field(default=Path("data/vector_store"))
+    # Vector store settings (PostgreSQL + pgvector)
+    database_url: str = Field(
+        default="postgresql://postgres:postgres@localhost:5432/rag_db",
+        description="PostgreSQL connection string with pgvector extension available",
+    )
+    pgvector_table: str = Field(
+        default="rag_chunks",
+        description="PostgreSQL table name used to store chunk embeddings",
+    )
     collection_name: str = Field(default="rag_documents", min_length=1)
+    embedding_dim: int | None = Field(
+        default=None,
+        description="Optional fixed embedding dimension (auto-detected on first ingest if unset)",
+    )
 
     # Retrieval settings
     top_k: int = Field(default=4, gt=0)
@@ -61,6 +74,26 @@ class Settings(BaseSettings):
 
     # Logging
     log_level: str = Field(default="INFO")
+
+    @field_validator("embedding_dim", mode="before")
+    @classmethod
+    def parse_optional_dim(cls, value: object) -> int | None:
+        if value is None or value == "":
+            return None
+        dim = int(str(value))
+        if dim <= 0:
+            raise ValueError("embedding_dim must be a positive integer.")
+        return dim
+
+    @field_validator("pgvector_table")
+    @classmethod
+    def validate_table_name(cls, value: str) -> str:
+        name = value.strip()
+        if not _IDENTIFIER_RE.match(name):
+            raise ValueError(
+                f"Invalid pgvector_table '{value}'. Use letters, digits, and underscores only."
+            )
+        return name
 
     @model_validator(mode="after")
     def validate_and_resolve_paths(self) -> "Settings":
@@ -71,16 +104,14 @@ class Settings(BaseSettings):
             )
         if not self.documents_dir.is_absolute():
             self.documents_dir = (BASE_DIR / self.documents_dir).resolve()
-        if not self.vector_store_dir.is_absolute():
-            self.vector_store_dir = (BASE_DIR / self.vector_store_dir).resolve()
         return self
 
     def require_groq_api_key(self) -> str:
         key = self.groq_api_key.strip()
         if not key or key == "your_groq_api_key_here":
             raise ValueError(
-                "GROQ_API_KEY is not configured. Copy first/.env.example to "
-                "first/.env and set your Groq API key from https://console.groq.com/keys."
+                "GROQ_API_KEY is not configured. Copy .env.example to "
+                ".env and set your Groq API key from https://console.groq.com/keys."
             )
         return key
 

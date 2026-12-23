@@ -1,0 +1,25 @@
+# Core LLM & Embeddings
+groq>=0.13.0
+sentence-transformers>=3.0.0
+huggingface-hub>=0.25.0
+
+# Vector Database (PostgreSQL + pgvector)
+psycopg[binary]>=3.2.0
+pgvector>=0.3.6
+
+# API Server
+fastapi>=0.115.0
+uvicorn[standard]>=0.30.0
+python-multipart>=0.0.9
+
+# Document Loading
+pypdf>=5.0.0
+
+# Configuration & Validation
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
+python-dotenv>=1.0.1
+
+# Testing
+pytest>=8.0.0
+httpx>=0.27.0

@@ -25,7 +25,7 @@ class FakeEmbeddings(EmbeddingProvider):
     """Deterministic bag-of-words style vector embedder for offline tests."""
 
     model_name = "fake-hf-embedder"
-    _vocab = ("rag", "groq", "huggingface", "embeddings", "chroma", "chunk", "retrieval", "llm")
+    _vocab = ("rag", "groq", "huggingface", "embeddings", "pgvector", "chunk", "retrieval", "llm")
 
     def _encode(self, text: str) -> list[float]:
         lowered = text.lower()
@@ -127,10 +127,20 @@ def test_coerce_vector_pools_2d_and_normalizes() -> None:
     assert vec[1] > vec[0]
 
 
+def test_settings_validation_rejects_bad_table_name() -> None:
+    with pytest.raises(ValueError, match="pgvector_table"):
+        Settings(pgvector_table="rag; DROP TABLE users;", _env_file=None)
+
+
+def test_settings_parse_optional_embedding_dim() -> None:
+    assert Settings(embedding_dim="", _env_file=None).embedding_dim is None
+    assert Settings(embedding_dim="384", _env_file=None).embedding_dim == 384
+
+
 def test_document_loader_supports_multiple_formats(tmp_path: Path) -> None:
     (tmp_path / "note.md").write_text("# Title\nRAG uses retrieval.", encoding="utf-8")
     (tmp_path / "data.json").write_text(json.dumps({"provider": "Groq"}), encoding="utf-8")
-    (tmp_path / "table.csv").write_text("tool,role\nChromaDB,vector store\n", encoding="utf-8")
+    (tmp_path / "table.csv").write_text("tool,role\npgvector,vector store\n", encoding="utf-8")
     (tmp_path / "ignored.bin").write_bytes(b"\x00\x01")
     (tmp_path / "empty.txt").write_text("   ", encoding="utf-8")
 
@@ -140,7 +150,7 @@ def test_document_loader_supports_multiple_formats(tmp_path: Path) -> None:
     sources = {doc.metadata["source"] for doc in docs}
     assert sources == {"note.md", "data.json", "table.csv"}
     csv_doc = next(doc for doc in docs if doc.metadata["source"] == "table.csv")
-    assert "ChromaDB" in csv_doc.content
+    assert "pgvector" in csv_doc.content
 
 
 def test_chunker_splits_with_overlap_and_metadata() -> None:
@@ -189,14 +199,15 @@ def test_prompts_format_sources_and_messages() -> None:
 def test_pipeline_end_to_end_ingest_query_reingest_and_stream(tmp_path: Path) -> None:
     doc_file = tmp_path / "rag.md"
     doc_file.write_text(
-        "Groq LLM inference pairs well with HuggingFace embeddings and Chroma retrieval.",
+        "Groq LLM inference pairs well with HuggingFace embeddings and pgvector retrieval.",
         encoding="utf-8",
     )
 
     cfg = Settings(
         groq_api_key="test-key",
         documents_dir=tmp_path,
-        vector_store_dir=tmp_path / "vs",
+        database_url="postgresql://postgres:postgres@localhost:5432/rag_db",
+        pgvector_table="rag_chunks",
         chunk_size=200,
         chunk_overlap=30,
         top_k=2,
@@ -224,7 +235,7 @@ def test_pipeline_end_to_end_ingest_query_reingest_and_stream(tmp_path: Path) ->
 
     # Re-ingesting updated file replaces previous chunk cleanly
     doc_file.write_text(
-        "Updated Groq LLM guide using HuggingFace embeddings and Chroma retrieval.",
+        "Updated Groq LLM guide using HuggingFace embeddings and pgvector retrieval.",
         encoding="utf-8",
     )
     summary2 = pipeline.ingest()
