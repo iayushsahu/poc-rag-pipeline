@@ -49,6 +49,7 @@
     sendBtn: document.getElementById("send-btn"),
     sendIcon: document.getElementById("send-icon"),
     stopIcon: document.getElementById("stop-icon"),
+    jumpBtn: document.getElementById("jump-btn"),
     toastContainer: document.getElementById("toast-container"),
   };
 
@@ -83,8 +84,51 @@
     }, 3600);
   }
 
-  function scrollToBottom() {
-    el.chatViewport.scrollTop = el.chatViewport.scrollHeight;
+  // Follow new text only while the reader is already at the bottom
+  let pinned = true;
+
+  function scrollToBottom(force = false) {
+    if (force) pinned = true;
+    if (pinned) el.chatViewport.scrollTop = el.chatViewport.scrollHeight;
+    el.jumpBtn.hidden = pinned;
+  }
+
+  // Copy / Try again buttons under a finished reply
+  function addActions(msg, question, answer) {
+    const bar = document.createElement("div");
+    bar.className = "msg-actions";
+    const add = (label, action, onClick) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.dataset.action = action;
+      b.addEventListener("click", () => onClick(b));
+      bar.appendChild(b);
+    };
+    if (answer) {
+      add("Copy answer", "copy", async (b) => {
+        try {
+          await navigator.clipboard.writeText(answer);
+          b.textContent = "Copied";
+          setTimeout(() => (b.textContent = "Copy answer"), 1500);
+        } catch {
+          showToast(
+            "Couldn’t copy. Select the text and copy it manually.",
+            "error",
+          );
+        }
+      });
+    }
+    add("Try again", "retry", () => {
+      if (state.isBusy) return;
+      const last = state.chatHistory[state.chatHistory.length - 1];
+      if (answer && last && last.content === answer)
+        state.chatHistory.splice(-2);
+      msg.root.previousElementSibling?.remove();
+      msg.root.remove();
+      submitQuestion(question, true);
+    });
+    msg.body.after(bar);
   }
 
   function setBusy(busy) {
@@ -92,7 +136,10 @@
     el.sendIcon.hidden = busy;
     el.stopIcon.hidden = !busy;
     el.sendBtn.classList.toggle("is-stop", busy);
-    el.sendBtn.setAttribute("aria-label", busy ? "Stop generation" : "Send question");
+    el.sendBtn.setAttribute(
+      "aria-label",
+      busy ? "Stop generation" : "Send question",
+    );
   }
 
   function renderMarkdown(rawText, messageId) {
@@ -102,7 +149,9 @@
     const codeBlocks = [];
     let text = rawText.replace(/```(\w*)\n([\s\S]*?)```/g, (_, _lang, code) => {
       const idx = codeBlocks.length;
-      codeBlocks.push(`<pre><code>${escapeHtml(code.replace(/\n$/, ""))}</code></pre>`);
+      codeBlocks.push(
+        `<pre><code>${escapeHtml(code.replace(/\n$/, ""))}</code></pre>`,
+      );
       return `@@CODEBLOCK_${idx}@@`;
     });
 
@@ -115,15 +164,21 @@
     text = text.replace(/(?<!\*)\*([^*\n]+)\*(?!\*)/g, "<em>$1</em>");
 
     // Turn [Source 1] or [Source 1, Source 2] into clickable pills
-    text = text.replace(/\[Source\s+(\d+(?:,\s*(?:Source\s+)?\d+)*)\]/gi, (_, group) => {
-      const nums = group.match(/\d+/g) || [];
-      return nums
-        .map(
-          (n) =>
-            `<button type="button" class="citation-pill" data-msg="${messageId}" data-source="${n}">[${n}]</button>`
-        )
-        .join("");
-    });
+    text = text.replace(
+      /[\[【]\s*Source\s*(\d+(?:\s*,\s*(?:Source\s*)?\d+)*)[^\]】\n]*[\]】]/gi,
+      (_, group) => {
+        const nums = group.match(/\d+/g) || [];
+        return nums
+          .map(
+            (n) =>
+              `<button type="button" class="citation-pill" data-msg="${messageId}" data-source="${n}">[${n}]</button>`,
+          )
+          .join("");
+      },
+    );
+
+    // Headings
+    text = text.replace(/^#{1,6}\s+(.+)$/gm, "<h3>$1</h3>");
 
     // Convert paragraphs and lists
     const lines = text.split("\n");
@@ -132,8 +187,14 @@
     let inOl = false;
 
     const closeLists = () => {
-      if (inUl) { htmlParts.push("</ul>"); inUl = false; }
-      if (inOl) { htmlParts.push("</ol>"); inOl = false; }
+      if (inUl) {
+        htmlParts.push("</ul>");
+        inUl = false;
+      }
+      if (inOl) {
+        htmlParts.push("</ol>");
+        inOl = false;
+      }
     };
 
     for (const rawLine of lines) {
@@ -150,13 +211,28 @@
       const ulMatch = line.match(/^[-*]\s+(.+)/);
       const olMatch = line.match(/^\d+\.\s+(.+)/);
       if (ulMatch) {
-        if (inOl) { htmlParts.push("</ol>"); inOl = false; }
-        if (!inUl) { htmlParts.push("<ul>"); inUl = true; }
+        if (inOl) {
+          htmlParts.push("</ol>");
+          inOl = false;
+        }
+        if (!inUl) {
+          htmlParts.push("<ul>");
+          inUl = true;
+        }
         htmlParts.push(`<li>${ulMatch[1]}</li>`);
       } else if (olMatch) {
-        if (inUl) { htmlParts.push("</ul>"); inUl = false; }
-        if (!inOl) { htmlParts.push("<ol>"); inOl = true; }
+        if (inUl) {
+          htmlParts.push("</ul>");
+          inUl = false;
+        }
+        if (!inOl) {
+          htmlParts.push("<ol>");
+          inOl = true;
+        }
         htmlParts.push(`<li>${olMatch[1]}</li>`);
+      } else if (line.startsWith("<h3>")) {
+        closeLists();
+        htmlParts.push(line);
       } else {
         closeLists();
         htmlParts.push(`<p>${line}</p>`);
@@ -166,7 +242,7 @@
 
     let output = htmlParts.join("");
     codeBlocks.forEach((block, idx) => {
-      output = output.replace(`@@CODEBLOCK_${idx}@@`, block);
+      output = output.replace(`@@CODEBLOCK_${idx}@@`, () => block);
     });
     return output;
   }
@@ -251,7 +327,7 @@
               <path d="M10 11v6" /><path d="M14 11v6" />
             </svg>
           </button>
-        </li>`
+        </li>`,
       )
       .join("");
   }
@@ -271,16 +347,24 @@
     const formData = new FormData();
     files.forEach((f) => formData.append("files", f));
 
-    setUploading(true, files.length === 1 ? `Indexing ${files[0].name}…` : `Indexing ${files.length} files…`);
+    setUploading(
+      true,
+      files.length === 1
+        ? `Indexing ${files[0].name}…`
+        : `Indexing ${files.length} files…`,
+    );
     try {
-      const res = await fetch("/api/documents/upload", { method: "POST", body: formData });
+      const res = await fetch("/api/documents/upload", {
+        method: "POST",
+        body: formData,
+      });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.detail || `Upload failed (HTTP ${res.status})`);
       }
       showToast(
         `Indexed ${data.uploaded.length} file${data.uploaded.length === 1 ? "" : "s"} (${data.total_chunks_indexed} chunks).`,
-        "success"
+        "success",
       );
       await Promise.all([fetchDocuments(), fetchStatus()]);
     } catch (err) {
@@ -293,9 +377,12 @@
 
   async function deleteDocument(filename) {
     try {
-      const res = await fetch(`/api/documents/${encodeURIComponent(filename)}`, {
-        method: "DELETE",
-      });
+      const res = await fetch(
+        `/api/documents/${encodeURIComponent(filename)}`,
+        {
+          method: "DELETE",
+        },
+      );
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.detail || "Delete failed.");
@@ -318,7 +405,10 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.detail || "Re-indexing failed.");
-      showToast(`Re-indexed ${data.files_loaded} file(s) · ${data.chunks_indexed} chunks.`, "success");
+      showToast(
+        `Re-indexed ${data.files_loaded} file(s) · ${data.chunks_indexed} chunks.`,
+        "success",
+      );
       await Promise.all([fetchDocuments(), fetchStatus()]);
     } catch (err) {
       showToast(err.message || "Re-indexing failed.", "error");
@@ -329,7 +419,11 @@
   }
 
   async function resetIndex() {
-    if (!window.confirm("Clear all indexed vectors from pgvector? Your files on disk will stay.")) {
+    if (
+      !window.confirm(
+        "Clear all indexed vectors from pgvector? Your files on disk will stay.",
+      )
+    ) {
       return;
     }
     try {
@@ -449,8 +543,12 @@
         toggleBtn.firstElementChild.textContent = "▾";
       }
     }
-    msgEl.querySelectorAll(".source-item").forEach((node) => node.classList.remove("highlighted"));
-    const target = msgEl.querySelector(`.source-item[data-source-idx="${sourceIdx}"]`);
+    msgEl
+      .querySelectorAll(".source-item")
+      .forEach((node) => node.classList.remove("highlighted"));
+    const target = msgEl.querySelector(
+      `.source-item[data-source-idx="${sourceIdx}"]`,
+    );
     if (target) {
       target.classList.add("highlighted");
       target.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -484,6 +582,7 @@
         msg.body.innerHTML = `<p>Found <strong>${data.sources.length}</strong> relevant passage${data.sources.length === 1 ? "" : "s"} without calling Groq.</p>`;
         renderSources(msg, data.sources, true);
       }
+      addActions(msg, question, "");
       msg.meta.textContent = "search only";
     } catch (err) {
       if (err.name === "AbortError") {
@@ -491,6 +590,7 @@
       } else {
         msg.body.innerHTML = `<div class="assistant-error">${escapeHtml(err.message)}</div>`;
       }
+      addActions(msg, question, "");
     }
   }
 
@@ -510,11 +610,16 @@
         signal: state.abortController.signal,
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || `Query failed (HTTP ${res.status})`);
+      if (!res.ok)
+        throw new Error(data.detail || `Query failed (HTTP ${res.status})`);
 
       msg.body.innerHTML = renderMarkdown(data.answer, msg.id);
       renderSources(msg, data.sources, false);
-      const tokens = data.usage && data.usage.total_tokens ? `${data.usage.total_tokens} tok` : "";
+      addActions(msg, question, data.answer);
+      const tokens =
+        data.usage && data.usage.total_tokens
+          ? `${data.usage.total_tokens} tok`
+          : "";
       msg.meta.textContent = [data.model, tokens].filter(Boolean).join(" · ");
 
       if (data.sources && data.sources.length) {
@@ -527,6 +632,7 @@
       } else {
         msg.body.innerHTML = `<div class="assistant-error">${escapeHtml(err.message)}</div>`;
       }
+      addActions(msg, question, "");
     }
   }
 
@@ -552,14 +658,16 @@
 
       if (!res.ok || !res.body) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || `Streaming failed (HTTP ${res.status})`);
+        throw new Error(
+          errData.detail || `Streaming failed (HTTP ${res.status})`,
+        );
       }
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder("utf-8");
       let buffer = "";
       msg.body.classList.add("is-streaming");
-      msg.body.innerHTML = "";
+      let frameId = 0;
 
       while (true) {
         const { value, done } = await reader.read();
@@ -585,8 +693,12 @@
             renderSources(msg, sources, false);
           } else if (eventType === "token") {
             answer += payload.token || "";
-            msg.body.innerHTML = renderMarkdown(answer, msg.id);
-            scrollToBottom();
+            frameId ||= requestAnimationFrame(() => {
+              frameId = 0;
+              if (!msg.body.classList.contains("is-streaming")) return;
+              msg.body.innerHTML = renderMarkdown(answer, msg.id);
+              scrollToBottom();
+            });
           } else if (eventType === "done") {
             modelName = payload.model || "";
           } else if (eventType === "error") {
@@ -598,6 +710,7 @@
       msg.body.classList.remove("is-streaming");
       msg.body.innerHTML = renderMarkdown(answer, msg.id);
       if (modelName) msg.meta.textContent = modelName;
+      addActions(msg, question, answer);
 
       if (sources.length && answer.trim()) {
         state.chatHistory.push({ role: "user", content: question });
@@ -606,21 +719,28 @@
     } catch (err) {
       msg.body.classList.remove("is-streaming");
       if (err.name === "AbortError") {
-        msg.body.innerHTML = renderMarkdown(answer, msg.id) + `<p class="assistant-meta">Stopped.</p>`;
+        msg.body.innerHTML =
+          renderMarkdown(answer, msg.id) +
+          `<p class="assistant-meta">Stopped.</p>`;
       } else {
-        msg.body.innerHTML = `<div class="assistant-error">${escapeHtml(err.message)}</div>`;
+        // keep whatever had already arrived
+        msg.body.innerHTML =
+          renderMarkdown(answer, msg.id) +
+          `<div class="assistant-error">${escapeHtml(err.message)}</div>`;
       }
+      addActions(msg, question, answer);
     }
   }
 
-  async function submitQuestion(rawQuestion) {
+  async function submitQuestion(rawQuestion, keepDraft = false) {
     const question = rawQuestion.trim();
     if (!question || state.isBusy) return;
 
-    el.questionInput.value = "";
+    if (!keepDraft) el.questionInput.value = "";
     autoResizeTextarea();
     appendUserMessage(question);
 
+    scrollToBottom(true);
     state.abortController = new AbortController();
     setBusy(true);
 
@@ -724,7 +844,10 @@
       el.modeRagBtn.classList.toggle("active", state.mode === "rag");
       el.modeRagBtn.setAttribute("aria-pressed", String(state.mode === "rag"));
       el.modeRetrieveBtn.classList.toggle("active", state.mode === "retrieve");
-      el.modeRetrieveBtn.setAttribute("aria-pressed", String(state.mode === "retrieve"));
+      el.modeRetrieveBtn.setAttribute(
+        "aria-pressed",
+        String(state.mode === "retrieve"),
+      );
       el.questionInput.placeholder =
         state.mode === "rag"
           ? "Ask a question about your uploaded documents…"
@@ -746,7 +869,7 @@
 
   el.questionInput.addEventListener("input", autoResizeTextarea);
   el.questionInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
       e.preventDefault();
       submitQuestion(el.questionInput.value);
     }
@@ -759,6 +882,27 @@
       return;
     }
     submitQuestion(el.questionInput.value);
+  });
+
+  el.chatViewport.addEventListener("scroll", () => {
+    const v = el.chatViewport;
+    pinned = v.scrollHeight - v.scrollTop - v.clientHeight < 60;
+    el.jumpBtn.hidden = pinned;
+  });
+  el.jumpBtn.addEventListener("click", () => scrollToBottom(true));
+
+  // Esc closes the sidebar or stops a reply; "/" jumps to the question box
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      if (el.sidebar.classList.contains("open")) toggleSidebar(false);
+      else state.abortController?.abort();
+    } else if (
+      e.key === "/" &&
+      !/INPUT|TEXTAREA/.test(document.activeElement.tagName)
+    ) {
+      e.preventDefault();
+      el.questionInput.focus();
+    }
   });
 
   // Boot
