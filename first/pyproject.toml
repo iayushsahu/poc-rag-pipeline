@@ -1,0 +1,22 @@
+[project]
+name = "first-rag-pipeline"
+version = "0.1.0"
+description = "Structured RAG pipeline using Groq API and Hugging Face embeddings"
+requires-python = ">=3.10"
+dependencies = [
+    "groq>=0.13.0",
+    "sentence-transformers>=3.0.0",
+    "huggingface-hub>=0.25.0",
+    "chromadb>=0.5.0",
+    "pypdf>=5.0.0",
+    "pydantic>=2.7.0",
+    "pydantic-settings>=2.3.0",
+    "python-dotenv>=1.0.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

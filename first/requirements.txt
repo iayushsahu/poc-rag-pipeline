@@ -1,0 +1,18 @@
+# Core LLM & Embeddings
+groq>=0.13.0
+sentence-transformers>=3.0.0
+huggingface-hub>=0.25.0
+
+# Vector Database
+chromadb>=0.5.0
+
+# Document Loading
+pypdf>=5.0.0
+
+# Configuration & Validation
+pydantic>=2.7.0
+pydantic-settings>=2.3.0
+python-dotenv>=1.0.1
+
+# Testing
+pytest>=8.0.0
